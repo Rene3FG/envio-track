@@ -1,0 +1,21 @@
+node_modules/
+
+# Copia legacy; la app oficial está en apps/mobile
+/mobile/
+
+.env
+.env.*
+!.env.example
+dist/
+apps/web/dist/
+uploads/
+coverage/
+.DS_Store
+*.tsbuildinfo
+.expo/
+web-build/
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+.opencode/

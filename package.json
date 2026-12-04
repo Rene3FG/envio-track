@@ -1,0 +1,15 @@
+{
+  "name": "envio-track",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev -w @envio/api",
+    "dev:web": "npm run dev -w @envio/web",
+    "dev:mobile": "npm run start -w @envio/mobile",
+    "test:shared": "npm run test -w @envio/shared",
+    "test:api": "npm run test -w @envio/api"
+  }
+}
