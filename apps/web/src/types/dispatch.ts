@@ -12,6 +12,7 @@ export interface PackageEvent {
 export interface DriverItem {
   id: string;
   nombre: string;
+  email: string;
   unidad: string;
   tipo: 'EV' | 'VAN' | 'MOTO' | 'CAMION';
   telefono: string;
@@ -39,6 +40,7 @@ export interface PackageRecord {
   actualizadoEn: string;
   eta: string;
   progreso: number;
+  referencias?: string;
   notas?: string;
   eventos: PackageEvent[];
 }

@@ -91,12 +91,12 @@ test('admin can log in, create a package, and share its public tracking page', a
   await expect(page.getByRole('button', { name: /Tabla de Paquetes/ })).toBeVisible();
 
   await page.getByRole('button', { name: /Nuevo Paquete/ }).click();
-  await expect(page.getByRole('heading', { name: 'Alta de Nuevo Envío' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Alta de Nuevo Paquete' })).toBeVisible();
   await page.getByPlaceholder('Lic. Frida Cosijoeza Mendoza').fill('Cliente E2E');
   await page.getByPlaceholder('+52 951 516 4020').fill('5551234567');
   await page.getByPlaceholder('Av. Benito Juárez #302, Oaxaca Centro...').fill('Calle de prueba 123');
   await page.getByRole('button', { name: 'Crear Guía' }).click();
-  await expect(page.getByRole('heading', { name: 'Alta de Nuevo Envío' })).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Alta de Nuevo Paquete' })).toBeHidden();
   await expect(page.getByText(guide, { exact: true })).toBeVisible();
   expect(createdPackageBody).toMatchObject({
     destinatario: 'Cliente E2E',

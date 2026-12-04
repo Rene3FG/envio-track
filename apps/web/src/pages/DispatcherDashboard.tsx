@@ -1,16 +1,35 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
-import { apiClient } from '../api/client';
+import { useNavigate } from 'react-router-dom';
 import L from 'leaflet';
-import { ApiErrorResponse } from '../types/auth';
 import { PackageRecord, DriverItem } from '../types/dispatch';
+import { PackageFormModal, PackageFormValues } from '../components/PackageFormModal';
+import { DriverFormModal, DriverFormValues } from '../components/DriverFormModal';
+import {
+  ACTIVE_FLEET_VEHICLES,
+  ActiveVehicle,
+  INITIAL_PACKAGES,
+} from '../data/initialDispatchData';
+import {
+  usePackagesQuery,
+  useDriversQuery,
+  useCreatePackageMutation,
+  useUpdatePackageMutation,
+  useAssignPackageMutation,
+  useUnassignPackageMutation,
+  useReprogramPackageMutation,
+  useCreateDriverMutation,
+  useUpdateDriverMutation,
+  useToggleDriverActiveMutation,
+} from '../hooks/useDispatchData';
 import {
   Truck,
   Package,
   AlertTriangle,
   Plus,
+  Pencil,
+  UserPlus,
+  Power,
   Search,
   LogOut,
   X,
@@ -25,290 +44,27 @@ import {
   Camera
 } from 'lucide-react';
 
-// ==========================================
-// Datos Iniciales de Operación Logística (Oaxaca)
-// ==========================================
-const MOCK_DRIVERS_LIST: DriverItem[] = [
-  { id: 'drv-xochitl', nombre: 'Xóchitl Ruiz', unidad: 'Van Eléctrica #01', tipo: 'EV', telefono: '+52 951 120 4411', activo: true, paquetesAsignados: 3, capacidadMaxima: 15, bateria: 94, zona: 'Oaxaca Centro / Jalatlaco' },
-  { id: 'drv-donato', nombre: 'Donato Aquino', unidad: 'Motocicleta Ágil #03', tipo: 'MOTO', telefono: '+52 951 443 8822', activo: true, paquetesAsignados: 2, capacidadMaxima: 5, bateria: 88, zona: 'Colonia Reforma / San Felipe' },
-  { id: 'drv-guadalupe', nombre: 'Guadalupe Mariscal', unidad: 'Camioneta Isuzu #02', tipo: 'CAMION', telefono: '+52 951 556 9933', activo: true, paquetesAsignados: 1, capacidadMaxima: 30, bateria: 78, zona: 'Xoxocotlán / Candiani' },
-  { id: 'drv-david', nombre: 'David Morales', unidad: 'Van Transit #04', tipo: 'VAN', telefono: '+52 951 332 1100', activo: false, paquetesAsignados: 0, capacidadMaxima: 18, bateria: 0, zona: 'En Descanso' },
-];
-
-export type MapThemeKey = 'calles' | 'satelite' | 'osm' | 'dark';
-
-export const MAP_THEMES: Record<MapThemeKey, { name: string; url: string; attribution: string; maxZoom: number }> = {
-  calles: {
-    name: 'Calles a Color (Estilo Google Maps)',
-    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
-    attribution: '&copy; Esri &mdash; Street Map',
-    maxZoom: 19
-  },
-  satelite: {
-    name: 'Satélite HD',
-    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-    attribution: '&copy; Esri World Imagery',
-    maxZoom: 18
-  },
-  osm: {
-    name: 'OpenStreetMap',
-    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-    attribution: '&copy; OpenStreetMap',
-    maxZoom: 19
-  },
-  dark: {
-    name: 'Modo Gris / Nocturno',
-    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-    attribution: '&copy; Esri Dark Canvas',
-    maxZoom: 18
-  }
-};
-
-export interface ActiveVehicle {
-  id: string;
-  driverId: string;
-  driverName: string;
-  unit: string;
-  type: 'EV' | 'MOTO' | 'CAMION';
-  icon: string;
-  lat: number;
-  lng: number;
-  battery: number;
-  speed: string;
-  heading: string;
-  color: string;
-  zona: string;
-  capacidadMaxima: number;
-}
-
-export const ACTIVE_FLEET_VEHICLES: ActiveVehicle[] = [
-  {
-    id: 'veh-xochitl',
-    driverId: 'drv-xochitl',
-    driverName: 'Xóchitl Ruiz',
-    unit: 'Van Eléctrica #01',
-    type: 'EV',
-    icon: '🚐',
-    lat: 17.0635,
-    lng: -96.7210,
-    battery: 94,
-    speed: '36 km/h',
-    heading: 'NE Oaxaca Centro',
-    color: '#00F5A0',
-    zona: 'Oaxaca Centro / Jalatlaco',
-    capacidadMaxima: 15,
-  },
-  {
-    id: 'veh-donato',
-    driverId: 'drv-donato',
-    driverName: 'Donato Aquino',
-    unit: 'Moto Ágil #03',
-    type: 'MOTO',
-    icon: '🏍️',
-    lat: 17.0750,
-    lng: -96.7140,
-    battery: 88,
-    speed: '44 km/h',
-    heading: 'NW Reforma',
-    color: '#FF5E00',
-    zona: 'Colonia Reforma / San Felipe',
-    capacidadMaxima: 5,
-  },
-  {
-    id: 'veh-guadalupe',
-    driverId: 'drv-guadalupe',
-    driverName: 'Guadalupe Mariscal',
-    unit: 'Camión Isuzu #02',
-    type: 'CAMION',
-    icon: '🚚',
-    lat: 17.0340,
-    lng: -96.7220,
-    battery: 78,
-    speed: '28 km/h',
-    heading: 'SE Xoxocotlán',
-    color: '#38BDF8',
-    zona: 'Xoxocotlán / Candiani',
-    capacidadMaxima: 30,
-  },
-];
-
-const INITIAL_PACKAGES: PackageRecord[] = [
-  {
-    id: 'pkg-9482',
-    guia: 'ET-9482',
-    destinatario: 'BioPharma Express / Farmacias del Ahorro',
-    telefonoDestinatario: '+52 951 516 4020',
-    direccion: 'Av. Benito Juárez #302, Oaxaca Centro, 68000',
-    zona: 'Oaxaca Centro',
-    lat: 17.0650,
-    lng: -96.7225,
-    urgente: true,
-    estado: 'EN_RUTA',
-    repartidor: { id: 'drv-xochitl', nombre: 'Xóchitl Ruiz', unidad: 'Van Eléctrica #01' },
-    requiereRevision: false,
-    creadoEn: '2026-11-09T06:00:00Z',
-    actualizadoEn: '2026-11-09T08:30:00Z',
-    eta: '14:15 CST (12 min)',
-    progreso: 75,
-    notas: 'Entregar en recepción con sello de acuse y firma digital.',
-    eventos: [
-      { tipo: 'CREADO', ocurridoEn: '9 nov 2026, 6:00 a. m.', detalle: 'Paquete recibido en centro logístico Oaxaca' },
-      { tipo: 'ASIGNADO', ocurridoEn: '9 nov 2026, 7:15 a. m.', detalle: 'Asignado a Xóchitl Ruiz' },
-      { tipo: 'EN_RUTA', ocurridoEn: '9 nov 2026, 8:30 a. m.', detalle: 'En camino a destino con ruta 2-opt Valles Centrales' }
-    ]
-  },
-  {
-    id: 'pkg-7103',
-    guia: 'ET-7103',
-    destinatario: 'OmniCloud Data Hub',
-    telefonoDestinatario: '+52 951 513 8890',
-    direccion: 'Calzada Porfirio Díaz #120, Col. Reforma, 68050',
-    zona: 'Colonia Reforma',
-    lat: 17.0782,
-    lng: -96.7135,
-    urgente: false,
-    estado: 'ASIGNADO',
-    repartidor: { id: 'drv-donato', nombre: 'Donato Aquino', unidad: 'Moto Ágil #03' },
-    requiereRevision: false,
-    creadoEn: '2026-11-09T06:30:00Z',
-    actualizadoEn: '2026-11-09T07:45:00Z',
-    eta: '15:30 CST (40 min)',
-    progreso: 30,
-    notas: 'Oficinas corporativas segundo piso.',
-    eventos: [
-      { tipo: 'CREADO', ocurridoEn: '9 nov 2026, 6:30 a. m.', detalle: 'Paquete recibido en centro logístico Oaxaca' },
-      { tipo: 'ASIGNADO', ocurridoEn: '9 nov 2026, 7:45 a. m.', detalle: 'Asignado a Donato Aquino' }
-    ]
-  },
-  {
-    id: 'pkg-6320',
-    guia: 'ET-6320',
-    destinatario: 'Lic. Frida Cosijoeza Mendoza',
-    telefonoDestinatario: '+52 951 501 3344',
-    direccion: 'Calle Allende #108, Barrio de Jalatlaco, 68080 Oaxaca',
-    zona: 'Barrio de Jalatlaco',
-    lat: 17.0668,
-    lng: -96.7140,
-    urgente: true,
-    estado: 'REGISTRADO',
-    repartidor: null,
-    requiereRevision: false,
-    creadoEn: '2026-11-09T08:00:00Z',
-    actualizadoEn: '2026-11-09T08:00:00Z',
-    eta: 'Pendiente Chofer',
-    progreso: 10,
-    notas: 'Documentación legal urgente de notaría. Solicitar INE.',
-    eventos: [
-      { tipo: 'CREADO', ocurridoEn: '9 nov 2026, 8:00 a. m.', detalle: 'Paquete registrado y recibido en bodega' }
-    ]
-  },
-  {
-    id: 'pkg-5012',
-    guia: 'ET-5012',
-    destinatario: 'Residencia San Felipe / Ing. Pedro',
-    telefonoDestinatario: '+52 951 520 7711',
-    direccion: 'Av. Hidalgo #304, San Felipe del Agua, 68020 Oaxaca',
-    zona: 'San Felipe del Agua',
-    lat: 17.0950,
-    lng: -96.7050,
-    urgente: false,
-    estado: 'EN_RUTA',
-    repartidor: { id: 'drv-guadalupe', nombre: 'Guadalupe Mariscal', unidad: 'Camioneta Isuzu #02' },
-    requiereRevision: false,
-    creadoEn: '2026-11-09T05:45:00Z',
-    actualizadoEn: '2026-11-09T08:15:00Z',
-    eta: '14:05 CST (4 min)',
-    progreso: 85,
-    notas: 'Portón blanco junto a la parroquia de San Felipe.',
-    eventos: [
-      { tipo: 'CREADO', ocurridoEn: '9 nov 2026, 5:45 a. m.', detalle: 'Paquete recibido en centro logístico' },
-      { tipo: 'ASIGNADO', ocurridoEn: '9 nov 2026, 7:00 a. m.', detalle: 'Asignado a Guadalupe Mariscal' },
-      { tipo: 'EN_RUTA', ocurridoEn: '9 nov 2026, 8:15 a. m.', detalle: 'En tránsito hacia San Felipe del Agua' }
-    ]
-  },
-  {
-    id: 'pkg-4219',
-    guia: 'ET-4219',
-    destinatario: 'Distribuidora del Valle Sur',
-    telefonoDestinatario: '+52 951 517 9900',
-    direccion: 'Calle Juárez #45, Santa Cruz Xoxocotlán, 71230',
-    zona: 'Santa Cruz Xoxocotlán',
-    lat: 17.0270,
-    lng: -96.7350,
-    urgente: false,
-    estado: 'ENTREGADO',
-    repartidor: { id: 'drv-xochitl', nombre: 'Xóchitl Ruiz', unidad: 'Van Eléctrica #01' },
-    requiereRevision: false,
-    creadoEn: '2026-11-09T05:30:00Z',
-    actualizadoEn: '2026-11-09T11:15:00Z',
-    eta: 'Entregado 11:15 a.m.',
-    progreso: 100,
-    notas: 'Entregado con firma digital y acuse de bodega.',
-    eventos: [
-      { tipo: 'CREADO', ocurridoEn: '9 nov 2026, 5:30 a. m.', detalle: 'Paquete recibido en centro logístico' },
-      { tipo: 'ASIGNADO', ocurridoEn: '9 nov 2026, 6:45 a. m.', detalle: 'Asignado a Xóchitl Ruiz' },
-      { tipo: 'EN_RUTA', ocurridoEn: '9 nov 2026, 7:30 a. m.', detalle: 'En camino a Xoxocotlán' },
-      { tipo: 'ENTREGADO', ocurridoEn: '9 nov 2026, 11:15 a. m.', detalle: 'Entregado a encargado de almacén. Firma y foto registradas.', firma: true, foto: true }
-    ]
-  },
-  {
-    id: 'pkg-3840',
-    guia: 'ET-3840',
-    destinatario: 'Café La Brújula / Taller Gráfico',
-    telefonoDestinatario: '+52 951 516 1234',
-    direccion: 'Calle Macedonio Alcalá #407, Centro Histórico, 68000 Oaxaca',
-    zona: 'Oaxaca Centro',
-    lat: 17.0609,
-    lng: -96.7255,
-    urgente: true,
-    estado: 'FALLIDO',
-    repartidor: { id: 'drv-donato', nombre: 'Donato Aquino', unidad: 'Moto Ágil #03' },
-    requiereRevision: true,
-    creadoEn: '2026-11-09T07:00:00Z',
-    actualizadoEn: '2026-11-09T09:25:00Z',
-    eta: 'Requiere Revisión',
-    progreso: 20,
-    notas: 'Local comercial cerrado temporalmente por remodelación matutina.',
-    eventos: [
-      { tipo: 'CREADO', ocurridoEn: '9 nov 2026, 7:00 a. m.', detalle: 'Paquete recibido en centro logístico' },
-      { tipo: 'ASIGNADO', ocurridoEn: '9 nov 2026, 7:30 a. m.', detalle: 'Asignado a Donato Aquino' },
-      { tipo: 'EN_RUTA', ocurridoEn: '9 nov 2026, 8:10 a. m.', detalle: 'En camino a Centro Histórico' },
-      { tipo: 'FALLIDO', ocurridoEn: '9 nov 2026, 9:25 a. m.', detalle: 'Intento fallido: Local cerrado / sin acceso en calle peatonal Alcalá', motivo: 'Cerrado por remodelación' }
-    ]
-  },
-  {
-    id: 'pkg-2915',
-    guia: 'ET-2915',
-    destinatario: 'Clínica del Valle / Insumos Quirúrgicos',
-    telefonoDestinatario: '+52 951 514 6677',
-    direccion: 'Av. Universidad #104, Ex-Hacienda Candiani, 68130 Oaxaca',
-    zona: 'Candiani / Universidad',
-    lat: 17.0420,
-    lng: -96.7160,
-    urgente: false,
-    estado: 'EN_RUTA',
-    repartidor: { id: 'drv-xochitl', nombre: 'Xóchitl Ruiz', unidad: 'Van Eléctrica #01' },
-    requiereRevision: false,
-    creadoEn: '2026-11-09T06:40:00Z',
-    actualizadoEn: '2026-11-09T08:45:00Z',
-    eta: '14:45 CST (28 min)',
-    progreso: 60,
-    notas: 'Dejar con encargado de farmacia hospitalaria.',
-    eventos: [
-      { tipo: 'CREADO', ocurridoEn: '9 nov 2026, 6:40 a. m.', detalle: 'Paquete recibido en centro logístico' },
-      { tipo: 'ASIGNADO', ocurridoEn: '9 nov 2026, 7:20 a. m.', detalle: 'Asignado a Xóchitl Ruiz' },
-      { tipo: 'EN_RUTA', ocurridoEn: '9 nov 2026, 8:45 a. m.', detalle: 'En camino a Candiani' }
-    ]
-  }
-];
+const SATELLITE_TILE_URL =
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+const SATELLITE_LABELS_URL =
+  'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}';
 
 export const DispatcherDashboard: React.FC = () => {
   const { logout } = useAuth();
   const navigate = useNavigate();
 
-  // Estados principales
-  const [packages, setPackages] = useState<PackageRecord[]>(INITIAL_PACKAGES);
-  const [drivers] = useState<DriverItem[]>(MOCK_DRIVERS_LIST);
+  // Datos administrados con TanStack Query
+  const { data: packages = INITIAL_PACKAGES } = usePackagesQuery();
+  const { data: drivers = [] } = useDriversQuery();
+
+  const createPackageMutation = useCreatePackageMutation();
+  const updatePackageMutation = useUpdatePackageMutation();
+  const assignPackageMutation = useAssignPackageMutation();
+  const unassignPackageMutation = useUnassignPackageMutation();
+  const reprogramPackageMutation = useReprogramPackageMutation();
+  const createDriverMutation = useCreateDriverMutation();
+  const updateDriverMutation = useUpdateDriverMutation();
+  const toggleDriverActiveMutation = useToggleDriverActiveMutation();
   
   // Pestaña Principal Superior (Consola Web Despacho, Radar Táctico y Rastreo Público)
   const [mainNavTab, setMainNavTab] = useState<'admin' | 'mapa' | 'tracking'>('admin');
@@ -345,57 +101,22 @@ export const DispatcherDashboard: React.FC = () => {
   };
 
   // Asignar rápidamente un paquete pendiente al vehículo inspeccionado
-  const handleQuickAssignToVehicle = (targetDriverId: string, packageId: string) => {
+  const handleQuickAssignToVehicle = async (targetDriverId: string, packageId: string) => {
     if (!packageId) return;
     const driverObj = drivers.find((d) => d.id === targetDriverId);
     if (!driverObj) return;
 
-    setPackages((prev) =>
-      prev.map((pkg) =>
-        pkg.id === packageId
-          ? {
-              ...pkg,
-              estado: 'ASIGNADO',
-              repartidor: { id: driverObj.id, nombre: driverObj.nombre, unidad: driverObj.unidad },
-              requiereRevision: false,
-              actualizadoEn: new Date().toISOString(),
-              eventos: [
-                ...pkg.eventos,
-                {
-                  tipo: 'ASIGNADO',
-                  ocurridoEn: new Date().toLocaleDateString('es-MX', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
-                  detalle: `Cargado a ${driverObj.nombre} (${driverObj.unidad})`
-                }
-              ]
-            }
-          : pkg
-      )
-    );
+    await assignPackageMutation.mutateAsync({
+      packageId,
+      driver: driverObj,
+      detailPrefix: 'Cargado a',
+    });
     setQuickAssignPackageId('');
   };
 
   // Descargar paquete a bodega (liberar capacidad del vehículo)
   const handleUnassignPackage = (packageId: string) => {
-    setPackages((prev) =>
-      prev.map((pkg) =>
-        pkg.id === packageId
-          ? {
-              ...pkg,
-              estado: 'REGISTRADO',
-              repartidor: null,
-              actualizadoEn: new Date().toISOString(),
-              eventos: [
-                ...pkg.eventos,
-                {
-                  tipo: 'ACTUALIZADO',
-                  ocurridoEn: new Date().toLocaleDateString('es-MX', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
-                  detalle: 'Descargado del vehículo a bodega para reasignación'
-                }
-              ]
-            }
-          : pkg
-      )
-    );
+    unassignPackageMutation.mutate(packageId);
   };
 
   // Escuchar evento personalizado desde el popup del mapa
@@ -411,32 +132,125 @@ export const DispatcherDashboard: React.FC = () => {
     return () => window.removeEventListener('inspect-vehicle', handleInspect);
   }, []);
 
-  // Formulario de Alta de Envío
-  const [formRecipient, setFormRecipient] = useState('');
-  const [formPhone, setFormPhone] = useState('');
-  const [formAddress, setFormAddress] = useState('');
-  const [formLat, setFormLat] = useState(17.0603);
-  const [formLng, setFormLng] = useState(-96.7256);
-  const [formUrgent, setFormUrgent] = useState(false);
-  const [formNotes, setFormNotes] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [createPackageError, setCreatePackageError] = useState<string | null>(null);
+  // Estados de Edición, Choferes y Feedback
+  const [editingPackage, setEditingPackage] = useState<PackageRecord | null>(null);
+  const [driverSearchQuery, setDriverSearchQuery] = useState('');
+  const [driverStatusFilter, setDriverStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
+  const [isNewDriverModalOpen, setIsNewDriverModalOpen] = useState(false);
+  const [editingDriver, setEditingDriver] = useState<DriverItem | null>(null);
+  const [feedbackBanner, setFeedbackBanner] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
+
+  const showFeedback = (message: string, tone: 'success' | 'error' = 'success') => {
+    setFeedbackBanner({ message, tone });
+    setTimeout(() => {
+      setFeedbackBanner((current) => (current?.message === message ? null : current));
+    }, 4000);
+  };
+
+  // Paquetes activos que bloquean desactivar un chofer (ASIGNADO o EN_RUTA)
+  const getDriverBlockingPackages = (driverId: string) => {
+    return packages.filter(
+      (p) => p.repartidor?.id === driverId && (p.estado === 'ASIGNADO' || p.estado === 'EN_RUTA')
+    );
+  };
+
+  const buildVehicleSnapshotForDriver = (drv: DriverItem): ActiveVehicle => {
+    const existing = ACTIVE_FLEET_VEHICLES.find((v) => v.driverId === drv.id);
+    if (existing) {
+      return {
+        ...existing,
+        driverName: drv.nombre,
+        unit: drv.unidad,
+        zona: drv.zona,
+        capacidadMaxima: drv.capacidadMaxima,
+      };
+    }
+
+    return {
+      id: `veh-${drv.id}`,
+      driverId: drv.id,
+      driverName: drv.nombre,
+      unit: drv.unidad,
+      type: drv.tipo === 'MOTO' ? 'MOTO' : drv.tipo === 'CAMION' ? 'CAMION' : 'EV',
+      icon: drv.tipo === 'MOTO' ? '🏍️' : drv.tipo === 'CAMION' ? '🚚' : '🚐',
+      lat: 17.0603,
+      lng: -96.7256,
+      battery: drv.bateria ?? 100,
+      speed: '0 km/h',
+      heading: 'Base Oaxaca',
+      color: '#3B82F6',
+      zona: drv.zona,
+      capacidadMaxima: drv.capacidadMaxima,
+    };
+  };
+
+  // Alta de chofer
+  const handleCreateDriver = async (values: DriverFormValues) => {
+    await createDriverMutation.mutateAsync(values);
+    setIsNewDriverModalOpen(false);
+    showFeedback(`Chofer ${values.nombre} registrado correctamente.`);
+  };
+
+  // Editar chofer
+  const handleUpdateDriver = async (values: DriverFormValues) => {
+    if (!editingDriver) return;
+    await updateDriverMutation.mutateAsync({ driverId: editingDriver.id, values });
+    setEditingDriver(null);
+    showFeedback(`Datos de ${values.nombre} actualizados.`);
+  };
+
+  // Iniciar o terminar turno del chofer (bloquea si tiene paquetes en ASIGNADO o EN_RUTA)
+  const handleToggleDriverActive = async (drv: DriverItem) => {
+    if (drv.activo) {
+      const blocking = getDriverBlockingPackages(drv.id);
+      if (blocking.length > 0) {
+        showFeedback(
+          `No se puede terminar el turno de ${drv.nombre}: tiene ${blocking.length} paquete(s) activo(s) (ASIGNADO o EN_RUTA). Reasígnalos primero.`,
+          'error'
+        );
+        return;
+      }
+    }
+
+    const nextActive = !drv.activo;
+    await toggleDriverActiveMutation.mutateAsync({ driverId: drv.id, nextActive });
+
+    showFeedback(
+      nextActive
+        ? `${drv.nombre} inició turno y ya puede recibir paquetes.`
+        : `${drv.nombre} terminó su turno.`
+    );
+  };
+
+  const filteredDrivers = drivers.filter((drv) => {
+    const q = driverSearchQuery.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      drv.nombre.toLowerCase().includes(q) ||
+      drv.email.toLowerCase().includes(q) ||
+      drv.unidad.toLowerCase().includes(q) ||
+      drv.zona.toLowerCase().includes(q);
+
+    const matchesStatus =
+      driverStatusFilter === 'ALL' ||
+      (driverStatusFilter === 'ACTIVE' && drv.activo) ||
+      (driverStatusFilter === 'INACTIVE' && !drv.activo);
+
+    return matchesSearch && matchesStatus;
+  });
 
   // Estados de Rastreo Público
   const [trackingSearchInput, setTrackingSearchInput] = useState('ET-9482');
   const [activeTrackingPackage, setActiveTrackingPackage] = useState<PackageRecord | null>(INITIAL_PACKAGES[0]);
 
-  // Referencias a Leaflet para el tab B. Mapa & Radar
+  // Referencias a Leaflet para la pestaña de Mapa
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
   const vehiclesLayerRef = useRef<L.LayerGroup | null>(null);
   const routeLayerRef = useRef<L.LayerGroup | null>(null);
-  const currentTileLayerRef = useRef<L.TileLayer | null>(null);
-  const currentRefLayerRef = useRef<L.TileLayer | null>(null);
 
   // Estados de Configuración del Mapa
-  const [mapTheme, setMapTheme] = useState<MapThemeKey>('calles'); // Calles a Color por defecto
   const [showVehicles, setShowVehicles] = useState<boolean>(true);
   const [showPackages, setShowPackages] = useState<boolean>(true);
   const [mapReady, setMapReady] = useState(0);
@@ -447,8 +261,6 @@ export const DispatcherDashboard: React.FC = () => {
       if (mapInstanceRef.current) {
         mapInstanceRef.current.remove();
         mapInstanceRef.current = null;
-        currentTileLayerRef.current = null;
-        currentRefLayerRef.current = null;
       }
       return;
     }
@@ -466,13 +278,16 @@ export const DispatcherDashboard: React.FC = () => {
         zoomControl: false,
       });
 
-      // Cargar capa inicial (Calles con color estilo Google Maps)
-      const theme = MAP_THEMES[mapTheme];
-      const tileLayer = L.tileLayer(theme.url, {
-        attribution: theme.attribution,
-        maxZoom: theme.maxZoom,
+      // Vista Satélite HD con etiquetas de lugares y límites
+      L.tileLayer(SATELLITE_TILE_URL, {
+        attribution: '&copy; Esri World Imagery',
+        maxZoom: 18,
       }).addTo(map);
-      currentTileLayerRef.current = tileLayer;
+
+      L.tileLayer(SATELLITE_LABELS_URL, {
+        attribution: '',
+        maxZoom: 18,
+      }).addTo(map);
 
       L.control.zoom({ position: 'bottomright' }).addTo(map);
 
@@ -494,42 +309,6 @@ export const DispatcherDashboard: React.FC = () => {
       clearTimeout(timer);
     };
   }, [mainNavTab]);
-
-  // Cambiar tema de mapa dinámicamente sin recargar la página
-  useEffect(() => {
-    if (!mapInstanceRef.current) return;
-    const map = mapInstanceRef.current;
-
-    if (currentTileLayerRef.current) {
-      map.removeLayer(currentTileLayerRef.current);
-      currentTileLayerRef.current = null;
-    }
-    if (currentRefLayerRef.current) {
-      map.removeLayer(currentRefLayerRef.current);
-      currentRefLayerRef.current = null;
-    }
-
-    const theme = MAP_THEMES[mapTheme];
-    const newTile = L.tileLayer(theme.url, {
-      attribution: theme.attribution,
-      maxZoom: theme.maxZoom,
-    }).addTo(map);
-    currentTileLayerRef.current = newTile;
-
-    if (mapTheme === 'dark') {
-      const refLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
-        attribution: '',
-        maxZoom: 18,
-      }).addTo(map);
-      currentRefLayerRef.current = refLayer;
-    } else if (mapTheme === 'satelite') {
-      const refLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
-        attribution: '',
-        maxZoom: 18,
-      }).addTo(map);
-      currentRefLayerRef.current = refLayer;
-    }
-  }, [mapTheme]);
 
   // Dibujar marcadores de Camiones/Camionetas y Paradas de Paquetes
   useEffect(() => {
@@ -697,98 +476,38 @@ export const DispatcherDashboard: React.FC = () => {
 
   const revisionCount = packages.filter((p) => p.requiereRevision).length;
 
-  // Manejar creación de nuevo paquete
-  const handleCreatePackage = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsSubmitting(true);
-    setCreatePackageError(null);
-
-    try {
-      const { data: created } = await apiClient.post<{
-        id: string;
-        guia: string;
-        destinatario: string;
-        telefonoDestinatario: string | null;
-        direccion: string;
-        lat: number;
-        lng: number;
-        urgente: boolean;
-        estado: PackageRecord['estado'];
-        repartidor: { id: string; nombre: string } | null;
-        creadoEn: string;
-        actualizadoEn: string;
-      }>('/packages', {
-        destinatario: formRecipient.trim(),
-        telefonoDestinatario: formPhone.trim(),
-        direccion: formAddress.trim(),
-        referencias: formNotes.trim() || undefined,
-        lat: formLat,
-        lng: formLng,
-        urgente: formUrgent,
-      });
-
-      const newPkg: PackageRecord = {
-        id: created.id,
-        guia: created.guia,
-        destinatario: created.destinatario,
-        telefonoDestinatario: created.telefonoDestinatario ?? '',
-        direccion: created.direccion,
-        zona: '',
-        lat: created.lat,
-        lng: created.lng,
-        urgente: created.urgente,
-        estado: created.estado,
-        repartidor: created.repartidor,
-        requiereRevision: false,
-        creadoEn: created.creadoEn,
-        actualizadoEn: created.actualizadoEn,
-        eta: 'En preparación',
-        progreso: 0,
-        notas: formNotes.trim(),
-        eventos: [
-          {
-            tipo: 'CREADO',
-            ocurridoEn: created.creadoEn,
-            detalle: 'Paquete recibido en centro logístico',
-          },
-        ],
-      };
-
-      setPackages((prev) => [newPkg, ...prev]);
-      setIsNewPackageModalOpen(false);
-    } catch (requestError: unknown) {
-      const message = axios.isAxiosError<ApiErrorResponse>(requestError)
-        ? requestError.response?.data.error.message ?? 'No se pudo conectar con el servidor.'
-        : requestError instanceof Error
-          ? requestError.message
-          : 'No se pudo crear el paquete. Inténtalo de nuevo.';
-      setCreatePackageError(message);
-    } finally {
-      setIsSubmitting(false);
-    }
+  // Crear paquete
+  const handleCreatePackage = async (values: PackageFormValues) => {
+    const driverObj = values.driverId ? drivers.find((d) => d.id === values.driverId) : undefined;
+    const newPkg = await createPackageMutation.mutateAsync({ values, driver: driverObj });
+    setIsNewPackageModalOpen(false);
+    showFeedback(`Guía ${newPkg.guia} registrada correctamente (${values.zona}).`);
   };
 
-  // Manejar reasignación de chofer
-  const handleExecuteReassign = () => {
+  // Editar paquete
+  const handleUpdatePackage = async (values: PackageFormValues) => {
+    if (!editingPackage) return;
+    const updatedPkg = await updatePackageMutation.mutateAsync({
+      existing: editingPackage,
+      values,
+    });
+    setSelectedDetailPackage((prev) => (prev?.id === updatedPkg.id ? updatedPkg : prev));
+    setActiveTrackingPackage((prev) => (prev?.id === updatedPkg.id ? updatedPkg : prev));
+    setEditingPackage(null);
+    showFeedback(`Cambios guardados en la guía ${updatedPkg.guia}.`);
+  };
+
+  // Reasignar chofer
+  const handleExecuteReassign = async () => {
     if (!reassignPackage) return;
     const targetDriver = drivers.find((d) => d.id === selectedDriverForReassign);
     if (!targetDriver) return;
 
-    setPackages((prev) =>
-      prev.map((pkg) =>
-        pkg.id === reassignPackage.id
-          ? {
-              ...pkg,
-              repartidor: { id: targetDriver.id, nombre: targetDriver.nombre, unidad: targetDriver.unidad },
-              estado: pkg.estado === 'REGISTRADO' ? 'ASIGNADO' : pkg.estado,
-              eventos: [
-                ...pkg.eventos,
-                { tipo: 'ASIGNADO', ocurridoEn: new Date().toLocaleDateString('es-MX', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }), detalle: `Reasignado a ${targetDriver.nombre}` }
-              ]
-            }
-          : pkg
-      )
-    );
+    await assignPackageMutation.mutateAsync({
+      packageId: reassignPackage.id,
+      driver: targetDriver,
+    });
+    showFeedback(`Guía ${reassignPackage.guia} asignada a ${targetDriver.nombre}.`);
     setReassignPackage(null);
   };
 
@@ -822,7 +541,7 @@ export const DispatcherDashboard: React.FC = () => {
               </span>
             </div>
             <div className="text-[11px] text-slate-400 hidden sm:block">
-              Consola Web de Despacho & Monitoreo Logístico • Sector Oaxaca Valles Centrales
+              Despacho y envíos • Oaxaca
             </div>
           </div>
         </div>
@@ -1131,16 +850,25 @@ export const DispatcherDashboard: React.FC = () => {
 
                                 {isFailed && (
                                   <button
-                                    onClick={() => {
-                                      setPackages((prev) =>
-                                        prev.map((p) => (p.id === pkg.id ? { ...p, estado: 'ASIGNADO', requiereRevision: false } : p))
-                                      );
-                                    }}
+                                    onClick={() => reprogramPackageMutation.mutate(pkg.id)}
                                     className="px-2.5 py-1 rounded-lg bg-rose-950/80 hover:bg-rose-900 border border-rose-700 text-rose-300 text-[11px] font-semibold transition"
                                   >
                                     Reprogramar
                                   </button>
                                 )}
+
+                                <button
+                                  onClick={() => setEditingPackage(pkg)}
+                                  disabled={pkg.estado === 'ENTREGADO'}
+                                  title={
+                                    pkg.estado === 'ENTREGADO'
+                                      ? 'No se puede editar un paquete ya entregado'
+                                      : 'Editar datos y ubicación del paquete'
+                                  }
+                                  className="p-1 rounded-lg hover:bg-slate-800 text-amber-400 hover:text-amber-300 disabled:opacity-30 disabled:cursor-not-allowed transition"
+                                >
+                                  <Pencil className="w-4 h-4" />
+                                </button>
 
                                 <button
                                   onClick={() => setSelectedDetailPackage(pkg)}
@@ -1176,76 +904,182 @@ export const DispatcherDashboard: React.FC = () => {
               </div>
             )}
 
-            {/* SUB-VISTA: GESTIÓN DE CHOFERES (Con Monitoreo de Capacidad en Vivo) */}
+            {/* SUB-VISTA: GESTIÓN DE CHOFERES */}
             {adminSubTab === 'choferes' && (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                {drivers.map((drv) => {
-                  const load = getDriverLoad(drv.id, drv.capacidadMaxima);
-                  const barColor = load.isFull ? '#EF4444' : load.isNearFull ? '#F59E0B' : '#10B981';
-                  const activeVeh = ACTIVE_FLEET_VEHICLES.find((v) => v.driverId === drv.id);
+              <div className="flex flex-col gap-4">
+                
+                {/* Barra de búsqueda, filtro y alta de chofer */}
+                <div className="bg-[#0B111E] rounded-2xl border border-slate-800 p-4 flex flex-wrap items-center justify-between gap-3">
+                  <div className="relative flex-1 min-w-[240px]">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={driverSearchQuery}
+                      onChange={(e) => setDriverSearchQuery(e.target.value)}
+                      placeholder="Buscar por nombre, correo, unidad o zona..."
+                      className="w-full pl-9 pr-3 py-2 rounded-xl bg-[#070B14] border border-slate-700/80 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition font-mono"
+                    />
+                  </div>
 
-                  return (
-                    <div key={drv.id} className="bg-[#0B111E] rounded-2xl p-5 border border-slate-800 shadow-lg flex flex-col justify-between">
-                      <div>
-                        <div className="flex items-start justify-between">
-                          <div className="w-10 h-10 rounded-xl bg-blue-600/20 text-blue-400 flex items-center justify-center font-bold text-lg">
-                            {drv.tipo === 'MOTO' ? '🏍️' : drv.tipo === 'CAMION' ? '🚚' : '🚐'}
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            {drv.bateria !== undefined && drv.bateria > 0 && (
-                              <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-800 text-emerald-400 border border-slate-700">
-                                ⚡ {drv.bateria}%
-                              </span>
-                            )}
-                            <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${
-                              drv.activo ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-700 text-slate-400'
-                            }`}>
-                              {drv.activo ? 'ACTIVO' : 'DESCANSO'}
-                            </span>
-                          </div>
-                        </div>
-
-                        <h4 className="font-bold text-white text-base mt-3">{drv.nombre}</h4>
-                        <p className="text-xs text-slate-400 font-mono mt-0.5">{drv.unidad}</p>
-                        <p className="text-xs text-slate-500 mt-2">{drv.zona}</p>
-
-                        {/* Medidor de Capacidad y Ocupación */}
-                        <div className="mt-4 p-3 bg-[#070B14] rounded-xl border border-slate-800/80 font-mono text-xs">
-                          <div className="flex justify-between items-center text-[11px]">
-                            <span className="text-slate-400">Capacidad Carga:</span>
-                            <span className="font-bold text-white">{load.current} / {drv.capacidadMaxima}</span>
-                          </div>
-                          <div className="w-full bg-slate-800 h-2 rounded-full mt-2 overflow-hidden">
-                            <div className="h-full rounded-full transition-all" style={{ width: `${load.percentage}%`, backgroundColor: barColor }} />
-                          </div>
-                          <div className="flex justify-between items-center text-[10px] mt-1.5">
-                            <span className="text-slate-500">{load.percentage}% Ocupado</span>
-                            <span style={{ color: barColor }} className="font-bold">
-                              {load.isFull ? '⛔ LLENO' : `🟢 ${load.available} libres`}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="mt-4 pt-3 border-t border-slate-800/80 flex flex-col gap-2 font-mono">
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="text-slate-400">Tel:</span>
-                          <span className="text-blue-400 font-semibold">{drv.telefono}</span>
-                        </div>
-
-                        {activeVeh && (
-                          <button
-                            onClick={() => setSelectedVehicleForCapacity(activeVeh)}
-                            className="w-full py-2 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 text-blue-400 hover:text-white border border-blue-500/30 text-xs font-bold transition flex items-center justify-center gap-1.5"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                            <span>Inspeccionar Capacidad</span>
-                          </button>
-                        )}
-                      </div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <div className="flex items-center gap-1 bg-[#070B14] p-1 rounded-xl border border-slate-800 text-xs font-mono">
+                      <button
+                        onClick={() => setDriverStatusFilter('ALL')}
+                        className={`px-3 py-1.5 rounded-lg transition ${
+                          driverStatusFilter === 'ALL' ? 'bg-blue-600 text-white font-bold' : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        Todos ({drivers.length})
+                      </button>
+                      <button
+                        onClick={() => setDriverStatusFilter('ACTIVE')}
+                        className={`px-3 py-1.5 rounded-lg transition ${
+                          driverStatusFilter === 'ACTIVE' ? 'bg-emerald-600 text-white font-bold' : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        Activos ({drivers.filter((d) => d.activo).length})
+                      </button>
+                      <button
+                        onClick={() => setDriverStatusFilter('INACTIVE')}
+                        className={`px-3 py-1.5 rounded-lg transition ${
+                          driverStatusFilter === 'INACTIVE' ? 'bg-slate-700 text-white font-bold' : 'text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        Inactivos ({drivers.filter((d) => !d.activo).length})
+                      </button>
                     </div>
-                  );
-                })}
+
+                    <button
+                      onClick={() => setIsNewDriverModalOpen(true)}
+                      className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-lg shadow-blue-600/20 transition"
+                    >
+                      <UserPlus className="w-4 h-4" />
+                      <span>Nuevo Chofer</span>
+                    </button>
+                  </div>
+                </div>
+
+                {filteredDrivers.length === 0 ? (
+                  <div className="bg-[#0B111E] rounded-2xl border border-slate-800 p-8 text-center text-xs font-mono text-slate-400">
+                    No se encontraron choferes con los filtros seleccionados.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                    {filteredDrivers.map((drv) => {
+                      const load = getDriverLoad(drv.id, drv.capacidadMaxima);
+                      const blockingPackages = getDriverBlockingPackages(drv.id);
+                      const barColor = load.isFull ? '#EF4444' : load.isNearFull ? '#F59E0B' : '#10B981';
+
+                      return (
+                        <div
+                          key={drv.id}
+                          className={`bg-[#0B111E] rounded-2xl p-5 border shadow-lg flex flex-col justify-between transition ${
+                            drv.activo ? 'border-slate-800' : 'border-slate-800/60 opacity-80'
+                          }`}
+                        >
+                          <div>
+                            <div className="flex items-start justify-between">
+                              <div className="w-10 h-10 rounded-xl bg-blue-600/20 text-blue-400 flex items-center justify-center font-bold text-lg">
+                                {drv.tipo === 'MOTO' ? '🏍️' : drv.tipo === 'CAMION' ? '🚚' : '🚐'}
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                {drv.activo && drv.bateria !== undefined && drv.bateria > 0 && (
+                                  <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-800 text-emerald-400 border border-slate-700">
+                                    ⚡ {drv.bateria}%
+                                  </span>
+                                )}
+                                <span
+                                  className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${
+                                    drv.activo ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-700 text-slate-400'
+                                  }`}
+                                >
+                                  {drv.activo ? 'ACTIVO' : 'INACTIVO'}
+                                </span>
+                              </div>
+                            </div>
+
+                            <h4 className="font-bold text-white text-base mt-3">{drv.nombre}</h4>
+                            <p className="text-[11px] text-slate-400 font-mono truncate">{drv.email}</p>
+                            <p className="text-xs text-slate-300 font-mono mt-1">{drv.unidad}</p>
+                            <p className="text-xs text-slate-500 mt-1">{drv.zona}</p>
+
+                            {/* Medidor de Capacidad y Ocupación */}
+                            <div className="mt-4 p-3 bg-[#070B14] rounded-xl border border-slate-800/80 font-mono text-xs">
+                              <div className="flex justify-between items-center text-[11px]">
+                                <span className="text-slate-400">Capacidad Carga:</span>
+                                <span className="font-bold text-white">{load.current} / {drv.capacidadMaxima}</span>
+                              </div>
+                              <div className="w-full bg-slate-800 h-2 rounded-full mt-2 overflow-hidden">
+                                <div className="h-full rounded-full transition-all" style={{ width: `${load.percentage}%`, backgroundColor: barColor }} />
+                              </div>
+                              <div className="flex justify-between items-center text-[10px] mt-1.5">
+                                <span className="text-slate-500">{load.percentage}% Ocupado</span>
+                                <span style={{ color: barColor }} className="font-bold">
+                                  {load.isFull ? '⛔ LLENO' : `🟢 ${load.available} libres`}
+                                </span>
+                              </div>
+                            </div>
+
+                            {drv.activo && blockingPackages.length > 0 && (
+                              <div className="mt-2 text-[10px] font-mono text-amber-400/90 flex items-center gap-1">
+                                <Package className="w-3 h-3 shrink-0" />
+                                <span>{blockingPackages.length} paquete(s) en curso</span>
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="mt-4 pt-3 border-t border-slate-800/80 flex flex-col gap-2 font-mono">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="text-slate-400">Tel:</span>
+                              <span className="text-blue-400 font-semibold">{drv.telefono}</span>
+                            </div>
+
+                            {drv.activo && (
+                              <button
+                                onClick={() => setSelectedVehicleForCapacity(buildVehicleSnapshotForDriver(drv))}
+                                className="w-full py-2 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 text-blue-400 hover:text-white border border-blue-500/30 text-xs font-bold transition flex items-center justify-center gap-1.5"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                                <span>Inspeccionar Capacidad</span>
+                              </button>
+                            )}
+
+                            <div className="grid grid-cols-2 gap-2">
+                              <button
+                                onClick={() => setEditingDriver(drv)}
+                                className="py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 text-[11px] font-semibold transition flex items-center justify-center gap-1"
+                              >
+                                <Pencil className="w-3 h-3 text-amber-400" />
+                                <span>Editar</span>
+                              </button>
+
+                              <button
+                                onClick={() => handleToggleDriverActive(drv)}
+                                title={
+                                  drv.activo && blockingPackages.length > 0
+                                    ? `Tiene ${blockingPackages.length} paquete(s) activo(s): reasígnalos antes de terminar`
+                                    : drv.activo
+                                      ? 'Terminar turno del chofer'
+                                      : 'Iniciar turno del chofer'
+                                }
+                                className={`py-1.5 rounded-xl border text-[11px] font-semibold transition flex items-center justify-center gap-1 ${
+                                  drv.activo
+                                    ? blockingPackages.length > 0
+                                      ? 'bg-rose-950/30 border-rose-500/30 text-rose-300/70 hover:bg-rose-950/50'
+                                      : 'bg-rose-950/50 hover:bg-rose-900/60 border-rose-500/40 text-rose-300'
+                                    : 'bg-emerald-950/50 hover:bg-emerald-900/60 border-emerald-500/40 text-emerald-300'
+                                }`}
+                              >
+                                <Power className="w-3 h-3" />
+                                <span>{drv.activo ? 'Terminar' : 'Iniciar'}</span>
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
 
@@ -1265,48 +1099,6 @@ export const DispatcherDashboard: React.FC = () => {
               {/* Controles Flotantes Superiores en el Mapa */}
               <div className="absolute top-4 left-4 z-20 flex flex-wrap items-center gap-2 bg-[#0B111E]/95 backdrop-blur-md p-2 rounded-2xl border border-slate-800 shadow-2xl text-xs font-mono max-w-[calc(100%-2rem)]">
                 
-                {/* Selector de Estilo de Mapa */}
-                <div className="flex items-center gap-1 bg-[#070B14] p-1 rounded-xl border border-slate-800">
-                  <button
-                    onClick={() => setMapTheme('calles')}
-                    className={`px-2.5 py-1.5 rounded-lg font-bold text-[11px] transition flex items-center gap-1.5 ${
-                      mapTheme === 'calles' ? 'bg-amber-500 text-slate-950 shadow-md font-extrabold' : 'text-slate-400 hover:text-white'
-                    }`}
-                    title="Calles a Color (Estilo Google Maps)"
-                  >
-                    <span>🗺️ Calles a Color</span>
-                  </button>
-                  <button
-                    onClick={() => setMapTheme('satelite')}
-                    className={`px-2.5 py-1.5 rounded-lg font-bold text-[11px] transition flex items-center gap-1.5 ${
-                      mapTheme === 'satelite' ? 'bg-blue-600 text-white shadow-md' : 'text-slate-400 hover:text-white'
-                    }`}
-                    title="Satélite Fotográfico Real HD"
-                  >
-                    <span>🛰️ Satélite HD</span>
-                  </button>
-                  <button
-                    onClick={() => setMapTheme('osm')}
-                    className={`px-2.5 py-1.5 rounded-lg font-bold text-[11px] transition flex items-center gap-1.5 ${
-                      mapTheme === 'osm' ? 'bg-emerald-600 text-white shadow-md' : 'text-slate-400 hover:text-white'
-                    }`}
-                    title="OpenStreetMap Estándar"
-                  >
-                    <span>🌍 OpenStreet</span>
-                  </button>
-                  <button
-                    onClick={() => setMapTheme('dark')}
-                    className={`px-2.5 py-1.5 rounded-lg font-bold text-[11px] transition flex items-center gap-1.5 ${
-                      mapTheme === 'dark' ? 'bg-slate-700 text-white shadow-md' : 'text-slate-400 hover:text-white'
-                    }`}
-                    title="Modo Nocturno / Gris"
-                  >
-                    <span>🌙 Modo Gris</span>
-                  </button>
-                </div>
-
-                <div className="h-5 w-[1px] bg-slate-800 hidden md:block"></div>
-
                 {/* Toggles de Camiones / Flota y Paradas */}
                 <div className="flex items-center gap-1 bg-[#070B14] p-1 rounded-xl border border-slate-800">
                   <button
@@ -1685,131 +1477,63 @@ export const DispatcherDashboard: React.FC = () => {
       {/* ========================================================= */}
       {/* 3. MODAL: NUEVO PAQUETE */}
       {/* ========================================================= */}
+      {/* Modales de alta y edición de paquetes */}
       {isNewPackageModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
-          <div className="bg-[#0B111E] border border-slate-800 rounded-3xl w-full max-w-xl shadow-2xl flex flex-col max-h-[90vh] overflow-y-auto">
-            
-            <div className="p-5 border-b border-slate-800 flex justify-between items-center sticky top-0 bg-[#0B111E] z-10">
-              <h3 className="font-bold text-base text-white flex items-center gap-2">
-                <Plus className="w-4 h-4 text-blue-500" />
-                <span>Alta de Nuevo Envío</span>
-              </h3>
-              <button onClick={() => setIsNewPackageModalOpen(false)} className="text-slate-400 hover:text-white">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+        <PackageFormModal
+          mode="create"
+          drivers={drivers}
+          getDriverLoad={getDriverLoad}
+          onClose={() => setIsNewPackageModalOpen(false)}
+          onSubmit={handleCreatePackage}
+        />
+      )}
 
-            <form onSubmit={handleCreatePackage} className="p-6 space-y-4 text-xs font-mono">
-              {createPackageError && (
-                <p role="alert" className="rounded-xl border border-rose-800 bg-rose-950/40 p-3 text-rose-300">
-                  {createPackageError}
-                </p>
-              )}
-              <div>
-                <label className="block text-slate-300 mb-1">Nombre Completo del Destinatario *</label>
-                <input
-                  type="text"
-                  required
-                  value={formRecipient}
-                  onChange={(e) => setFormRecipient(e.target.value)}
-                  placeholder="Lic. Frida Cosijoeza Mendoza"
-                  className="w-full bg-[#070B14] border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-blue-500"
-                />
-              </div>
+      {editingPackage && (
+        <PackageFormModal
+          mode="edit"
+          initialPackage={editingPackage}
+          drivers={drivers}
+          getDriverLoad={getDriverLoad}
+          onClose={() => setEditingPackage(null)}
+          onSubmit={handleUpdatePackage}
+        />
+      )}
 
-              <div>
-                <label className="block text-slate-300 mb-1">Teléfono Móvil *</label>
-                <input
-                  type="tel"
-                  required
-                  value={formPhone}
-                  onChange={(e) => setFormPhone(e.target.value)}
-                  placeholder="+52 951 516 4020"
-                  className="w-full bg-[#070B14] border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-blue-500"
-                />
-              </div>
+      {/* Modales de alta y edición de choferes */}
+      {isNewDriverModalOpen && (
+        <DriverFormModal
+          mode="create"
+          existingEmails={drivers.map((d) => d.email)}
+          onClose={() => setIsNewDriverModalOpen(false)}
+          onSubmit={handleCreateDriver}
+        />
+      )}
 
-              <div>
-                <label className="block text-slate-300 mb-1">Dirección Completa *</label>
-                <input
-                  type="text"
-                  required
-                  value={formAddress}
-                  onChange={(e) => setFormAddress(e.target.value)}
-                  placeholder="Av. Benito Juárez #302, Oaxaca Centro..."
-                  className="w-full bg-[#070B14] border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-blue-500"
-                />
-              </div>
+      {editingDriver && (
+        <DriverFormModal
+          mode="edit"
+          initialDriver={editingDriver}
+          existingEmails={drivers.map((d) => d.email)}
+          onClose={() => setEditingDriver(null)}
+          onSubmit={handleUpdateDriver}
+        />
+      )}
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-slate-400 text-[10px]">Latitud</label>
-                  <input
-                    type="number"
-                    step="any"
-                    value={formLat}
-                    onChange={(e) => setFormLat(parseFloat(e.target.value) || 0)}
-                    className="w-full bg-[#070B14] border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
-                  />
-                </div>
-                <div>
-                  <label className="block text-slate-400 text-[10px]">Longitud</label>
-                  <input
-                    type="number"
-                    step="any"
-                    value={formLng}
-                    onChange={(e) => setFormLng(parseFloat(e.target.value) || 0)}
-                    className="w-full bg-[#070B14] border border-slate-700 rounded-lg px-2.5 py-1.5 text-white"
-                  />
-                </div>
-              </div>
-
-              <p className="rounded-xl border border-slate-800 bg-slate-900/60 p-3 text-[11px] text-slate-400">
-                El paquete se registra sin asignar. La asignación al repartidor se realiza desde el centro de despacho.
-              </p>
-
-              <div>
-                <label className="block text-slate-300 mb-1">Notas / Referencias de Entrega</label>
-                <input
-                  type="text"
-                  value={formNotes}
-                  onChange={(e) => setFormNotes(e.target.value)}
-                  placeholder="Piso 8, timbre B, dejar con recepción..."
-                  className="w-full bg-[#070B14] border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-blue-500"
-                />
-              </div>
-
-              <div className="p-3 bg-[#0F172A] rounded-xl flex items-center justify-between">
-                <span className="font-bold text-white flex items-center gap-1.5">
-                  <span>⚡ Marcar como URGENTE</span>
-                </span>
-                <input
-                  type="checkbox"
-                  checked={formUrgent}
-                  onChange={(e) => setFormUrgent(e.target.checked)}
-                  className="w-4 h-4 accent-blue-600 rounded cursor-pointer"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsNewPackageModalOpen(false)}
-                  className="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 font-semibold"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold"
-                >
-                  Crear Guía
-                </button>
-              </div>
-            </form>
-
-          </div>
+      {/* Notificación flotante de confirmación o alerta */}
+      {feedbackBanner && (
+        <div
+          className={`fixed bottom-5 right-5 z-50 max-w-md px-4 py-3 rounded-2xl bg-[#0B111E] border text-xs font-mono shadow-2xl flex items-center gap-2.5 ${
+            feedbackBanner.tone === 'error'
+              ? 'border-rose-500/60 text-rose-300'
+              : 'border-emerald-500/50 text-emerald-300'
+          }`}
+        >
+          <span
+            className={`w-2 h-2 rounded-full shrink-0 ${
+              feedbackBanner.tone === 'error' ? 'bg-rose-400' : 'bg-emerald-400'
+            }`}
+          />
+          <span>{feedbackBanner.message}</span>
         </div>
       )}
 
@@ -1826,9 +1550,24 @@ export const DispatcherDashboard: React.FC = () => {
                   {selectedDetailPackage.estado}
                 </span>
               </div>
-              <button onClick={() => setSelectedDetailPackage(null)} className="text-slate-400 hover:text-white">
-                <X className="w-5 h-5" />
-              </button>
+              <div className="flex items-center gap-2">
+                {selectedDetailPackage.estado !== 'ENTREGADO' && (
+                  <button
+                    onClick={() => {
+                      const pkgToEdit = selectedDetailPackage;
+                      setSelectedDetailPackage(null);
+                      setEditingPackage(pkgToEdit);
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-[11px] font-mono font-semibold flex items-center gap-1 transition"
+                  >
+                    <Pencil className="w-3 h-3" />
+                    <span>Editar</span>
+                  </button>
+                )}
+                <button onClick={() => setSelectedDetailPackage(null)} className="text-slate-400 hover:text-white">
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
 
             <div className="space-y-2 text-xs">
@@ -1836,6 +1575,10 @@ export const DispatcherDashboard: React.FC = () => {
               <div><strong className="text-slate-400">Teléfono:</strong> <span className="text-slate-300 font-mono">{selectedDetailPackage.telefonoDestinatario}</span></div>
               <div><strong className="text-slate-400">Dirección:</strong> <span className="text-slate-300">{selectedDetailPackage.direccion}</span></div>
               <div><strong className="text-slate-400">Zona:</strong> <span className="text-slate-300">{selectedDetailPackage.zona}</span></div>
+              <div><strong className="text-slate-400">Coordenadas:</strong> <span className="text-slate-300 font-mono">{selectedDetailPackage.lat.toFixed(5)}, {selectedDetailPackage.lng.toFixed(5)}</span></div>
+              {(selectedDetailPackage.referencias || selectedDetailPackage.notas) && (
+                <div><strong className="text-slate-400">Referencias:</strong> <span className="text-slate-300">{selectedDetailPackage.referencias || selectedDetailPackage.notas}</span></div>
+              )}
               <div><strong className="text-slate-400">Chofer:</strong> <span className="text-blue-400 font-semibold">{selectedDetailPackage.repartidor?.nombre || 'Sin chofer'}</span></div>
             </div>
 
