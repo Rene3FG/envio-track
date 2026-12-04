@@ -37,6 +37,9 @@ jobs:
       - name: Generar cliente Prisma
         run: npx -w @envio/api prisma generate
 
+      - name: Compilar shared (runtime en API/tests)
+        run: npm run build -w @envio/shared
+
       - name: Lint
         run: npm run lint
 

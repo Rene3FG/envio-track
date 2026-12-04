@@ -25,6 +25,7 @@ COPY apps/api/src ./apps/api/src
 
 # Generar el cliente de Prisma para Linux Musl (Alpine) y compilar TypeScript
 RUN npm run prisma:generate -w @envio/api
+RUN npm run build -w @envio/shared
 RUN npm run build -w @envio/api
 
 # ==========================================
@@ -46,6 +47,7 @@ RUN mkdir -p /app/uploads && chown -R node:node /app
 
 # Copiar node_modules compilados y artefactos de build
 COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/packages/shared ./packages/shared
 COPY --from=builder /app/apps/api/node_modules ./apps/api/node_modules
 COPY --from=builder /app/apps/api/dist ./dist
 COPY --from=builder /app/apps/api/prisma ./prisma
