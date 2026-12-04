@@ -114,6 +114,8 @@ describe('Auth y rutas protegidas', () => {
       </MemoryRouter>
     );
 
+    await user.type(screen.getByPlaceholderText('admin@enviotrack.com'), 'admin@enviotrack.com');
+    await user.type(screen.getByPlaceholderText('••••••••'), 'cambiar123');
     await user.click(screen.getByRole('button', { name: /AUTENTICAR EN CONSOLA/i }));
 
     await waitFor(() => {
@@ -130,7 +132,7 @@ describe('Auth y rutas protegidas', () => {
         <AuthProvider>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
-            <Route path="/tracking" element={<div>Vista Tracking Público</div>} />
+            <Route path="/tracking/:guia" element={<div>Vista Tracking Público</div>} />
           </Routes>
         </AuthProvider>
       </MemoryRouter>

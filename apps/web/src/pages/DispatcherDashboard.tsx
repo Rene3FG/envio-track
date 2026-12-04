@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useNavigate } from 'react-router-dom';
 import L from 'leaflet';
 import { PackageRecord, DriverItem } from '../types/dispatch';
 import { PackageFormModal, PackageFormValues } from '../components/PackageFormModal';
@@ -50,6 +51,7 @@ const SATELLITE_LABELS_URL =
 
 export const DispatcherDashboard: React.FC = () => {
   const { logout } = useAuth();
+  const navigate = useNavigate();
 
   // Datos administrados con TanStack Query
   const { data: packages = INITIAL_PACKAGES } = usePackagesQuery();
@@ -68,7 +70,7 @@ export const DispatcherDashboard: React.FC = () => {
   const [mainNavTab, setMainNavTab] = useState<'admin' | 'mapa' | 'tracking'>('admin');
   
   // Subpestañas dentro de A. Web Despacho
-  const [adminSubTab, setAdminSubTab] = useState<'tabla' | 'choferes' | 'stats'>('tabla');
+  const [adminSubTab, setAdminSubTab] = useState<'tabla' | 'choferes'>('tabla');
 
   // Filtros de la tabla
   const [searchQuery, setSearchQuery] = useState('');
@@ -642,12 +644,8 @@ export const DispatcherDashboard: React.FC = () => {
                 </button>
 
                 <button
-                  onClick={() => setAdminSubTab('stats')}
-                  className={`px-4 py-2 rounded-lg transition flex items-center gap-2 ${
-                    adminSubTab === 'stats'
-                      ? 'bg-blue-600 text-white shadow'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
+                  onClick={() => navigate('/stats')}
+                  className="px-4 py-2 rounded-lg transition flex items-center gap-2 text-slate-400 hover:text-white"
                 >
                   <BarChart3 className="w-4 h-4" />
                   <span>Dashboard /stats</span>
@@ -1082,29 +1080,6 @@ export const DispatcherDashboard: React.FC = () => {
                     })}
                   </div>
                 )}
-              </div>
-            )}
-
-            {/* SUB-VISTA: DASHBOARD STATS */}
-            {adminSubTab === 'stats' && (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="bg-[#0B111E] p-6 rounded-2xl border border-slate-800 shadow">
-                  <div className="text-xs font-mono text-slate-400 uppercase">Cumplimiento SLA Hoy</div>
-                  <div className="text-3xl font-black text-emerald-400 mt-2">99.1%</div>
-                  <div className="text-xs text-slate-400 mt-1">+2.3% vs turno previo</div>
-                </div>
-
-                <div className="bg-[#0B111E] p-6 rounded-2xl border border-slate-800 shadow">
-                  <div className="text-xs font-mono text-slate-400 uppercase">Eficiencia de Recorrido</div>
-                  <div className="text-3xl font-black text-blue-400 mt-2">98.4%</div>
-                  <div className="text-xs text-slate-400 mt-1">Tiempo Real • 0 cruces</div>
-                </div>
-
-                <div className="bg-[#0B111E] p-6 rounded-2xl border border-slate-800 shadow">
-                  <div className="text-xs font-mono text-slate-400 uppercase">Entregas Completadas</div>
-                  <div className="text-3xl font-black text-white mt-2">142</div>
-                  <div className="text-xs text-slate-400 mt-1">De 160 guías activas</div>
-                </div>
               </div>
             )}
 
