@@ -116,14 +116,16 @@ export const PackageFormModal: React.FC<PackageFormModalProps> = ({
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markerRef = useRef<L.Marker | null>(null);
+  const initialMapPointRef = useRef({ lat, lng, urgente });
 
   // Inicializar mini mapa de Oaxaca al abrir el modal
   useEffect(() => {
     const timer = setTimeout(() => {
       if (!mapContainerRef.current || mapRef.current) return;
+      const start = initialMapPointRef.current;
 
       const map = L.map(mapContainerRef.current, {
-        center: [lat, lng],
+        center: [start.lat, start.lng],
         zoom: 14,
         zoomControl: true,
       });
@@ -144,9 +146,9 @@ export const PackageFormModal: React.FC<PackageFormModalProps> = ({
         }
       ).addTo(map);
 
-      const marker = L.marker([lat, lng], {
+      const marker = L.marker([start.lat, start.lng], {
         draggable: true,
-        icon: createPinIcon(urgente),
+        icon: createPinIcon(start.urgente),
       }).addTo(map);
 
       const applyPoint = (nextLat: number, nextLng: number) => {
@@ -180,8 +182,6 @@ export const PackageFormModal: React.FC<PackageFormModalProps> = ({
         markerRef.current = null;
       }
     };
-    // Solo al montar/desmontar el modal
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Sincronizar posición e ícono del marcador cuando cambian lat/lng/urgente desde inputs o presets

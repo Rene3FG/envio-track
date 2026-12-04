@@ -1,10 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
-import { AuthProvider } from '../context/AuthContext';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { AuthProvider, useAuth } from '../context/AuthContext';
 import { ProtectedRoute } from '../components/ProtectedRoute';
 import { LoginPage } from '../pages/LoginPage';
+import App from '../App';
 import { apiClient } from '../api/client';
 
 vi.mock('../api/client', () => ({
@@ -15,7 +17,7 @@ vi.mock('../api/client', () => ({
   },
 }));
 
-describe('Auth y rutas protegidas', () => {
+describe('Auth, App y rutas protegidas', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
@@ -122,6 +124,98 @@ describe('Auth y rutas protegidas', () => {
       expect(screen.getByText('Panel Despacho Activo')).toBeInTheDocument();
     });
     expect(localStorage.getItem('et_access_token')).toBe('jwt-access-test');
+  });
+
+  it('permite acceso directo demo desde App y LoginPage cuando la API no está disponible', async () => {
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    vi.mocked(apiClient.get).mockRejectedValue(new Error('offline'));
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/']}>
+          <AuthProvider>
+            <App />
+          </AuthProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    expect(screen.getByText('Centro de Mando')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /ACCEDER DIRECTO AL CENTRO DE MANDO/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Tabla de Paquetes/i)).toBeInTheDocument();
+    });
+  });
+
+  it('cierra sesión correctamente con logout y sincroniza evento storage', async () => {
+    const user = userEvent.setup();
+
+    const AuthTester = () => {
+      const { user: currentUser, login, logout } = useAuth();
+      return (
+        <div>
+          <span>{currentUser ? currentUser.nombre : 'Sin sesión'}</span>
+          <button
+            onClick={() =>
+              login('tok', 'ref', {
+                id: '1',
+                nombre: 'Admin Oaxaca',
+                email: 'admin@enviotrack.com',
+                rol: 'ADMIN',
+                activo: true,
+                creadoEn: '2026-11-09T00:00:00Z',
+              })
+            }
+          >
+            Entrar
+          </button>
+          <button onClick={logout}>Cerrar</button>
+        </div>
+      );
+    };
+
+    render(
+      <AuthProvider>
+        <AuthTester />
+      </AuthProvider>
+    );
+
+    expect(screen.getByText('Sin sesión')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Entrar' }));
+    expect(screen.getByText('Admin Oaxaca')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Cerrar' }));
+    expect(screen.getByText('Sin sesión')).toBeInTheDocument();
+    expect(localStorage.getItem('et_access_token')).toBeNull();
+
+    localStorage.setItem(
+      'et_user',
+      JSON.stringify({
+        id: '2',
+        nombre: 'Sincronizado',
+        email: 'sync@enviotrack.com',
+        rol: 'ADMIN',
+        activo: true,
+        creadoEn: '2026-11-09T00:00:00Z',
+      })
+    );
+    act(() => {
+      window.dispatchEvent(new Event('storage'));
+    });
+    expect(screen.getByText('Sincronizado')).toBeInTheDocument();
+  });
+
+  it('lanza error si useAuth se usa fuera de AuthProvider', () => {
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const Broken = () => {
+      useAuth();
+      return null;
+    };
+
+    expect(() => render(<Broken />)).toThrow(/AuthProvider/);
+    consoleErrorSpy.mockRestore();
   });
 
   it('permite consultar rastreo público sin iniciar sesión', async () => {

@@ -1,12 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { DriverFormModal } from '../components/DriverFormModal';
 import { INITIAL_DRIVERS } from '../data/initialDispatchData';
 
 describe('DriverFormModal', () => {
   it('rechaza correo duplicado al registrar un nuevo chofer', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const onSubmit = vi.fn();
 
     render(
@@ -18,9 +18,15 @@ describe('DriverFormModal', () => {
       />
     );
 
-    await user.type(screen.getByPlaceholderText('Ej. Luis Hernández López'), 'Luis Hernández');
-    await user.type(screen.getByPlaceholderText('chofer@enviotrack.com'), 'xochitl@enviotrack.com');
-    await user.type(screen.getByPlaceholderText('Mínimo 6 caracteres'), 'clave123');
+    fireEvent.change(screen.getByPlaceholderText('Ej. Luis Hernández López'), {
+      target: { value: 'Luis Hernández' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('chofer@enviotrack.com'), {
+      target: { value: 'xochitl@enviotrack.com' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('Mínimo 6 caracteres'), {
+      target: { value: 'clave123' },
+    });
     await user.click(screen.getByRole('button', { name: /Registrar Chofer/i }));
 
     expect(
@@ -30,7 +36,7 @@ describe('DriverFormModal', () => {
   });
 
   it('ajusta la capacidad sugerida al cambiar tipo de vehículo y registra al chofer', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const onSubmit = vi.fn();
 
     render(
@@ -42,10 +48,18 @@ describe('DriverFormModal', () => {
       />
     );
 
-    await user.type(screen.getByPlaceholderText('Ej. Luis Hernández López'), 'Marco Antonio Ruiz');
-    await user.type(screen.getByPlaceholderText('chofer@enviotrack.com'), 'marco@enviotrack.com');
-    await user.type(screen.getByPlaceholderText('Mínimo 6 caracteres'), 'secreto123');
-    await user.type(screen.getByPlaceholderText('Van #05'), 'Moto #08');
+    fireEvent.change(screen.getByPlaceholderText('Ej. Luis Hernández López'), {
+      target: { value: 'Marco Antonio Ruiz' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('chofer@enviotrack.com'), {
+      target: { value: 'marco@enviotrack.com' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('Mínimo 6 caracteres'), {
+      target: { value: 'secreto123' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('Van #05'), {
+      target: { value: 'Moto #08' },
+    });
 
     const selects = screen.getAllByRole('combobox');
     await user.selectOptions(selects[1], 'MOTO');
@@ -69,7 +83,7 @@ describe('DriverFormModal', () => {
   });
 
   it('permite editar un chofer sin cambiar su contraseña', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const onSubmit = vi.fn();
     const targetDriver = INITIAL_DRIVERS[0];
 
@@ -84,8 +98,7 @@ describe('DriverFormModal', () => {
     );
 
     const unidadInput = screen.getByDisplayValue(targetDriver.unidad);
-    await user.clear(unidadInput);
-    await user.type(unidadInput, 'Van Eléctrica #10');
+    fireEvent.change(unidadInput, { target: { value: 'Van Eléctrica #10' } });
     await user.click(screen.getByRole('button', { name: /Guardar Cambios/i }));
 
     await waitFor(() => {
