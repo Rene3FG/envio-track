@@ -2,7 +2,8 @@
   "name": "envio-track",
   "private": true,
   "workspaces": [
-    "apps/*",
+    "apps/api",
+    "apps/web",
     "packages/*"
   ],
   "scripts": {
@@ -15,5 +16,10 @@
     "@eslint/js": "^9.39.5",
     "eslint": "^9.39.5",
     "typescript-eslint": "^8.72.1"
+  },
+  "overrides": {
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "@types/react": "18.3.32"
   }
 }

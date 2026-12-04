@@ -102,7 +102,7 @@ export async function refreshAccessToken(): Promise<boolean> {
   return true;
 }
 
-async function requestOnce<T>(
+async function requestOnce(
   path: string,
   options: ApiRequestOptions,
 ): Promise<{ response: Response; payload: unknown }> {

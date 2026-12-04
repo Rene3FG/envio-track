@@ -23,11 +23,11 @@ jest.mock('../src/config/prisma', () => {
     $transaction: jest.fn(),
   };
 
-  mockClient.$transaction.mockImplementation(async (callbackOrList: any) => {
+  mockClient.$transaction.mockImplementation(async (callbackOrList: unknown) => {
     if (typeof callbackOrList === 'function') {
       return await callbackOrList(mockClient);
     }
-    return Promise.all(callbackOrList);
+    return Promise.all(callbackOrList as Promise<unknown>[]);
   });
 
   return {
@@ -77,11 +77,11 @@ describe('Packages Module Integration Tests (/api/packages)', () => {
     jest.clearAllMocks();
 
     // Reasegurar la implementación de $transaction después de clearAllMocks
-    (prisma.$transaction as jest.Mock).mockImplementation(async (callbackOrList: any) => {
+    (prisma.$transaction as jest.Mock).mockImplementation(async (callbackOrList: unknown) => {
       if (typeof callbackOrList === 'function') {
         return await callbackOrList(prisma);
       }
-      return Promise.all(callbackOrList);
+      return Promise.all(callbackOrList as Promise<unknown>[]);
     });
   });
 

@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import { Package, User, Prisma, PackageStatus } from '@prisma/client';
+import { Package, User, Prisma } from '@prisma/client';
 import { prisma } from '../../config/prisma';
 import { AppError } from '../../errors/app-error';
 import { AuthUserPayload } from '../../types/express';

@@ -1,7 +1,15 @@
 node_modules/
 .env
+.env.*
 dist/
+**/dist/
 uploads/
 coverage/
 playwright-report/
 test-results/
+*.tsbuildinfo
+.DS_Store
+.opencode/
+/mobile/
+.expo/
+web-build/
