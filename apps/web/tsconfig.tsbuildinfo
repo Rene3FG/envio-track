@@ -1,0 +1,1 @@
+{"root":["./src/app.tsx","./src/main.tsx","./src/components/osmap.tsx","./src/lib/api.ts","./src/pages/driverspage.tsx","./src/pages/loginpage.tsx","./src/pages/packagedetailpage.tsx","./src/pages/packagenewpage.tsx","./src/pages/packagespage.tsx","./src/pages/statspage.tsx","./src/pages/trackingpage.tsx"],"errors":true,"version":"5.9.3"}
