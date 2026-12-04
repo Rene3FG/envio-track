@@ -8,9 +8,14 @@ import { packagesRouter } from './modules/packages/packages.routes';
 import { uploadRouter } from './modules/upload/upload.routes';
 import { trackingRouter } from './modules/tracking/tracking.routes';
 import { statsRouter } from './modules/stats/stats.routes';
+import { createSyncRouter } from './modules/sync/sync.router';
+import { createPrismaSyncStore } from './modules/sync/sync.prisma-store';
+import { SyncRequestSchema } from '@envio/shared';
+import { authenticateJwt, requireRole } from './middlewares/auth.middleware';
+import { validateBody } from './middlewares/validate';
+import { prisma } from './config/prisma';
 import { errorHandler } from './middlewares/error-handler';
 import { AppError } from './errors/app-error';
-import { prisma } from './config/prisma';
 
 export const createApp = (): Express => {
   const app = express();
@@ -50,6 +55,13 @@ export const createApp = (): Express => {
   app.use('/api/upload', uploadRouter);
   app.use('/api/track', trackingRouter);
   app.use('/api/stats', statsRouter);
+  app.use(
+    '/api/sync',
+    authenticateJwt,
+    requireRole('REPARTIDOR'),
+    validateBody(SyncRequestSchema),
+    createSyncRouter(createPrismaSyncStore(prisma)),
+  );
 
   // Manejo de rutas inexistentes (404)
   app.use('*', (_req, _res, next) => {
