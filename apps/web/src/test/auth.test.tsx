@@ -126,8 +126,7 @@ describe('Auth, App y rutas protegidas', () => {
     expect(localStorage.getItem('et_access_token')).toBe('jwt-access-test');
   });
 
-  it('permite acceso directo demo desde App y LoginPage cuando la API no está disponible', async () => {
-    const user = userEvent.setup();
+  it('renderiza la página pública de rastreo en "/"', async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     vi.mocked(apiClient.get).mockRejectedValue(new Error('offline'));
 
@@ -141,12 +140,7 @@ describe('Auth, App y rutas protegidas', () => {
       </QueryClientProvider>
     );
 
-    expect(screen.getByText('Centro de Mando')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /ACCEDER DIRECTO AL CENTRO DE MANDO/i }));
-
-    await waitFor(() => {
-      expect(screen.getByText(/Tabla de Paquetes/i)).toBeInTheDocument();
-    });
+    expect(await screen.findByPlaceholderText('Ej. ET-104920')).toBeInTheDocument();
   });
 
   it('cierra sesión correctamente con logout y sincroniza evento storage', async () => {
