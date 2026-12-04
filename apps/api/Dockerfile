@@ -11,11 +11,14 @@ WORKDIR /app
 # Copiar manifiestos de paquetes del monorepo
 COPY package.json package-lock.json ./
 COPY apps/api/package.json ./apps/api/
+COPY packages/shared/package.json ./packages/shared/
 
 # Instalar dependencias completas del workspace
 RUN npm ci
 
 # Copiar esquema de Prisma y código fuente de la API
+COPY packages/shared/tsconfig.json ./packages/shared/
+COPY packages/shared/src ./packages/shared/src
 COPY apps/api/prisma ./apps/api/prisma
 COPY apps/api/tsconfig.json ./apps/api/
 COPY apps/api/src ./apps/api/src

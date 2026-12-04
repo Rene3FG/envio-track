@@ -39,6 +39,19 @@ services:
       db:
         condition: service_healthy
 
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    container_name: envio-web
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    environment:
+      API_UPSTREAM: http://api:3000
+    depends_on:
+      - api
+
 volumes:
   postgres_data:
   uploads_data:
